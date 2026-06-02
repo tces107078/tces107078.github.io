@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>o711. 裝飲料 - 互動模擬器</title>
+    <style>
+        body { font-family: "Microsoft JhengHei", sans-serif; background-color: #f4f7f6; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        .container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 800px; width: 100%; }
+        h1 { color: #2c3e50; text-align: center; }
+        .input-group { margin-bottom: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        label { font-weight: bold; }
+        input { padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+        button { grid-column: span 2; padding: 10px; background-color: #3498db; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
+        button:hover { background-color: #2980b9; }
+        
+        .simulation-area { display: flex; margin-top: 30px; gap: 40px; justify-content: center; align-items: flex-end; height: 400px; }
+        
+        /* 杯子視覺效果 */
+        #cup-visual { display: flex; flex-direction: column-reverse; align-items: center; position: relative; }
+        .prism { border: 3px solid #333; position: relative; background: rgba(255,255,255,0.5); transition: height 0.3s; display: flex; flex-direction: column-reverse; overflow: hidden; }
+        #bottom-prism { border-top: none; }
+        #top-prism { border-bottom: none; }
+        .water { background-color: #3498db; width: 100%; transition: height 0.5s ease-out; position: relative; }
+        
+        .results { margin-top: 20px; border-top: 2px solid #eee; padding-top: 20px; }
+        .step-log { font-size: 14px; color: #555; margin-bottom: 5px; }
+        .highlight { color: #e74c3c; font-weight: bold; font-size: 1.2em; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>o711. 裝飲料 模擬器</h1>
+    <p>題目核心：計算由兩個長方體組成的杯子，每次倒水後水位上升的最大值。</p>
+    
+    <div class="input-group">
+        <label>底層寬度 (w1):</label><input type="number" id="w1" value="5" min="1">
+        <label>頂層寬度 (w2):</label><input type="number" id="w2" value="3" min="1">
+        <label>底層高度 (h1):</label><input type="number" id="h1" value="10" min="1">
+        <label>頂層高度 (h2):</label><input type="number" id="h2" value="10" min="1">
+        <label>倒水次數 (n):</label><input type="number" id="n" value="3" min="1" max="10">
+        <label>各次水量 (v, 空格隔開):</label><input type="text" id="v_list" value="50 150 100">
+        <button onclick="runSimulation()">開始模擬倒水</button>
+    </div>
+
+    <div class="simulation-area">
+        <div id="cup-visual">
+            <div id="bottom-prism" class="prism">
+                <div id="water-bottom" class="water" style="height: 0%"></div>
+            </div>
+            <div id="top-prism" class="prism">
+                <div id="water-top" class="water" style="height: 0%"></div>
+            </div>
+        </div>
+        <div id="info-panel">
+            <h3>目前狀態：</h3>
+            <p>累積體積: <span id="cur-v">0</span> cm³</p>
+            <p>目前總水位: <span id="cur-h">0</span> cm</p>
+        </div>
+    </div>
+
+    <div class="results" id="results">
+        <h3>計算過程與結果：</h3>
+        <div id="logs"></div>
+    </div>
+</div>
+
+<script>
+function runSimulation() {
+    // 取得輸入值
+    const w1 = parseInt(document.getElementById('w1').value);
+    const w2 = parseInt(document.getElementById('w2').value);
+    const h1 = parseInt(document.getElementById('h1').value);
+    const h2 = parseInt(document.getElementById('h2').value);
+    const n = parseInt(document.getElementById('n').value);
+    const v_inputs = document.getElementById('v_list').value.trim().split(/\s+/).map(Number);
+    
+    // 設定視覺化比例
+    const scale = 15; // 比例尺
+    const bottomDiv = document.getElementById('bottom-prism');
+    const topDiv = document.getElementById('top-prism');
+    
+    bottomDiv.style.width = (w1 * scale) + "px";
+    bottomDiv.style.height = (h1 * scale) + "px";
+    topDiv.style.width = (w2 * scale) + "px";
+    topDiv.style.height = (h2 * scale) + "px";
+    
+    const v1_cap = w1 * w1 * h1; // 下層總容量
+    const v2_cap = w2 * w2 * h2; // 上層總容量
+    const total_h_cap = h1 + h2;
+    
+    let currentTotalVolume = 0;
+    let currentHeight = 0;
+    let maxIncrease = 0;
+    let logsHTML = "";
+    
+    const logsDiv = document.getElementById('logs');
+    logsDiv.innerHTML = "";
+
+    // 處理每一次倒水
+    for (let i = 0; i < n; i++) {
+        let v_add = v_inputs[i] || 0;
+        let prevHeight = currentHeight;
+        currentTotalVolume += v_add;
+        
+        let newHeight = 0;
+        
+        // 計算水位邏輯
+        if (currentTotalVolume <= v1_cap) {
+            newHeight = currentTotalVolume / (w1 * w1);
+        } else {
+            let remainV = currentTotalVolume - v1_cap;
+            newHeight = h1 + (remainV / (w2 * w2));
+        }
+        
+        // 滿水上限處理
+        if (newHeight > total_h_cap) newHeight = total_h_cap;
+        
+        let increase = newHeight - prevHeight;
+        if (increase > maxIncrease) maxIncrease = increase;
+        
+        currentHeight = newHeight;
+        
+        logsHTML += `<div class="step-log">第 ${i+1} 次倒水 (${v_add} cm³): 水位從 ${prevHeight} 升至 ${currentHeight} cm (上升 <b>${increase}</b> cm)</div>`;
+    }
+    
+    // 更新視覺效果
+    updateWaterUI(currentHeight, h1, h2);
+    
+    // 更新文字資訊
+    document.getElementById('cur-v').innerText = currentTotalVolume;
+    document.getElementById('cur-h').innerText = currentHeight;
+    logsHTML += `<p class="highlight">最終解答 (最大上升高度): ${maxIncrease} cm</p>`;
+    logsDiv.innerHTML = logsHTML;
+}
+
+function updateWaterUI(h, h1, h2) {
+    const waterBottom = document.getElementById('water-bottom');
+    const waterTop = document.getElementById('water-top');
+    
+    if (h <= h1) {
+        waterBottom.style.height = (h / h1 * 100) + "%";
+        waterTop.style.height = "0%";
+    } else {
+        waterBottom.style.height = "100%";
+        let topH = h - h1;
+        waterTop.style.height = (topH / h2 * 100) + "%";
+    }
+}
+
+// 初始化
+runSimulation();
+</script>
+
+</body>
+</html>
